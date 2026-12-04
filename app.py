@@ -2,7 +2,6 @@ from flask import Flask, request, jsonify
 from datetime import datetime
 
 app = Flask(__name__)
-logs = []cat << 'EOF' >> app.py
 @app.route("/")
 def home():
     return """
