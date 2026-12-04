@@ -37,15 +37,21 @@ def consent():
 
 @app.route("/monitor")
 def monitor():
-    items = "".join([f"<li>{x['time']} - {x['device']}</li>" for x in logs]) or "<li>ما في موافقات للحين</li>"
-    return f"""
-    <html>
-    <body style="background:#101827;color:white;text-align:center;font-family:Arial;padding:40px;">
-        <h1>لوحة المراقبة</h1>
-        <ul>{items}</ul>
-    </body>
-    </html>
-    """
+    items = "".join([f"<div style='background:#1e293b;padding:12px 14px;border-radius:10px;margin-bottom:10px;text-align:right;font-size:14px;word-break:break-word;'><strong>{x['time']}</strong><br><span style='color:#cbd5e1;'>{x['device']}</span></div>" for x in logs]) or "<p style='color:#94a3b8;margin-top:24px;'>ما في موافقات للحين</p>"
+    return f"""<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>لوحة المراقبة</title>
+</head>
+<body style="background:#101827;color:white;font-family:Arial,sans-serif;margin:0;padding:20px;">
+  <div style="max-width:480px;margin:0 auto;text-align:center;">
+    <h1 style="font-size:24px;margin-bottom:18px;">لوحة المراقبة</h1>
+    {items}
+  </div>
+</body>
+</html>"""
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5000, debug=False)
