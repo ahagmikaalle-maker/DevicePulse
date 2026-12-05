@@ -76,7 +76,8 @@ CONSENTS_HTML = """<!DOCTYPE html>
     loadConsents();
   </script>
 </body>
-</html>"""@app.after_request
+</html>"""
+@app.after_request
 def add_no_cache_headers(response):
     response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
     return response
