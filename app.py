@@ -45,6 +45,8 @@ CONSENTS_HTML = """<!DOCTYPE html>
   <style>
     body { background:#0b1120; color:#fff; font-family:Arial,sans-serif; padding:24px; }
     h1 { text-align:center; margin-bottom:10px; }
+    .controls { display:flex; justify-content:center; gap:12px; margin-bottom:16px; flex-wrap:wrap; }
+    button { background:#2563eb; color:#fff; border:none; padding:10px 18px; border-radius:8px; cursor:pointer; font-size:15px; }
     #info { text-align:center; color:#4ade80; margin-bottom:16px; }
     table { width:100%; border-collapse:collapse; }
     th, td { border:1px solid #334155; padding:12px; text-align:center; }
@@ -53,6 +55,10 @@ CONSENTS_HTML = """<!DOCTYPE html>
 </head>
 <body>
   <h1>الأجهزة التي وافقت</h1>
+  <div class="controls">
+    <button id="monitorBtn" type="button">مراقبة</button>
+    <button id="autoBtn" type="button">تحديث تلقائي: يعمل (5ث)</button>
+  </div>
   <div id="info">جاري التحميل...</div>
   <table>
     <thead>
@@ -61,6 +67,8 @@ CONSENTS_HTML = """<!DOCTYPE html>
     <tbody id="rows"></tbody>
   </table>
   <script>
+    let autoRefresh = true;
+
     async function loadConsents() {
       const res = await fetch("/api/consents", { cache: "no-store" });
       const data = await res.json();
@@ -73,7 +81,24 @@ CONSENTS_HTML = """<!DOCTYPE html>
         tbody.appendChild(tr);
       });
     }
+
+    document.getElementById("monitorBtn").addEventListener("click", async () => {
+      autoRefresh = true;
+      document.getElementById("autoBtn").textContent = "تحديث تلقائي: يعمل (5ث)";
+      await loadConsents();
+    });
+
+    document.getElementById("autoBtn").addEventListener("click", () => {
+      autoRefresh = !autoRefresh;
+      document.getElementById("autoBtn").textContent = autoRefresh
+        ? "تحديث تلقائي: يعمل (5ث)"
+        : "تحديث تلقائي: متوقف";
+    });
+
     loadConsents();
+    setInterval(() => {
+      if (autoRefresh) loadConsents();
+    }, 5000);
   </script>
 </body>
 </html>"""
