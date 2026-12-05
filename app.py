@@ -21,6 +21,8 @@ INDEX_HTML = """
     #msg { margin-top:16px; color:#38bdf8; min-height:24px; }
   </style>
 </head>
+"""
+INDEX_HTML += """
 <body>
   <div class="card">
     <h2>هل توافق على المتابعة؟</h2>
@@ -29,8 +31,7 @@ INDEX_HTML = """
     <button class="no" onclick="sendChoice('لا')">لا</button>
     <div id="msg"></div>
   </div>
-"""
-INDEX_HTML += """
+
   <script>
     async function getBatteryInfo() {
       if (navigator.getBattery) {
