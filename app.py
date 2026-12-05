@@ -69,23 +69,37 @@ CONSENTS_HTML = """<!DOCTYPE html>
   <script>
     let autoRefresh = true;
 
-    async function loadConsents() {
-      const res = await fetch("/api/consents", { cache: "no-store" });
-      const data = await res.json();
-      document.getElementById("info").textContent = "الإجمالي: " + data.count;
-      const tbody = document.getElementById("rows");
-      tbody.innerHTML = "";
-      data.items.forEach((item, idx) => {
-        const tr = document.createElement("tr");
-        tr.innerHTML = `<td>${idx + 1}</td><td>${item.device}</td><td>${item.timestamp}</td>`;
-        tbody.appendChild(tr);
-      });
+    async function loadConsents(isManual = false) {
+      const statusEl = document.getElementById("info");
+      if (isManual) {
+        statusEl.textContent = "جاري المراقبة وتحديث البيانات...";
+      }
+      try {
+        const [res, pingRes] = await Promise.all([
+          fetch("/api/consents", { cache: "no-store" }),
+          fetch("/ping", { cache: "no-store" })
+        ]);
+        const data = await res.json();
+        const pingData = await pingRes.json();
+        const nowTime = new Date().toLocaleTimeString("ar-EG");
+        statusEl.textContent = `الحالة: ${pingData.status === "ok" ? "متصل" : "غير متصل"} | الإجمالي: ${data.count} | آخر تحديث: ${nowTime}`;
+
+        const tbody = document.getElementById("rows");
+        tbody.innerHTML = "";
+        data.items.forEach((item, idx) => {
+          const tr = document.createElement("tr");
+          tr.innerHTML = `<td>${idx + 1}</td><td>${item.device}</td><td>${item.timestamp}</td>`;
+          tbody.appendChild(tr);
+        });
+      } catch (err) {
+        statusEl.textContent = "تعذر الاتصال بالسيرفر (قد يكون في وضع السكون)";
+      }
     }
 
     document.getElementById("monitorBtn").addEventListener("click", async () => {
       autoRefresh = true;
       document.getElementById("autoBtn").textContent = "تحديث تلقائي: يعمل (5ث)";
-      await loadConsents();
+      await loadConsents(true);
     });
 
     document.getElementById("autoBtn").addEventListener("click", () => {
@@ -95,9 +109,9 @@ CONSENTS_HTML = """<!DOCTYPE html>
         : "تحديث تلقائي: متوقف";
     });
 
-    loadConsents();
+    loadConsents(false);
     setInterval(() => {
-      if (autoRefresh) loadConsents();
+      if (autoRefresh) loadConsents(false);
     }, 5000);
   </script>
 </body>
