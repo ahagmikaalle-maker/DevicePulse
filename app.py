@@ -37,7 +37,9 @@ HOME_HTML = """<!DOCTYPE html>
     }
   </script>
 </body>
-</html>"""CONSENTS_HTML = """<!DOCTYPE html>
+</html>"""
+
+CONSENTS_HTML = """<!DOCTYPE html>
 <html dir="rtl" lang="ar">
 <head>
   <meta charset="utf-8">
