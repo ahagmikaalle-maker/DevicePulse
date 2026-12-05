@@ -1,174 +1,219 @@
-import os
 from datetime import datetime, timezone
-from flask import Flask, jsonify, request, Response
+import os
+from flask import Flask, jsonify, render_template_string, request
 
 app = Flask(__name__)
-CONSENTS = []
 
-CONSENT_PAGE_HTML = """<!DOCTYPE html>
-<html dir="rtl" lang="ar">
+CONSENTS = []
+INDEX_HTML = """
+<!doctype html>
+<html lang="ar" dir="rtl">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>طلب إذن - DevicePulse</title>
+  <title>تأكيد الموافقة</title>
   <style>
-    body { background:#0b1120; color:#fff; font-family:Arial,sans-serif; padding:24px; text-align:center; }
-    .box { max-width:420px; margin:40px auto; background:#111827; padding:24px; border-radius:12px; border:1px solid #334155; }
-    .actions { display:flex; justify-content:center; gap:12px; margin-top:20px; }
-    button { border:none; padding:12px 24px; border-radius:8px; cursor:pointer; font-size:16px; color:#fff; }
-    .yes { background:#16a34a; }
-    .no { background:#dc2626; }
-    #msg { margin-top:18px; color:#4ade80; font-size:15px; }
+    body { font-family: Arial, sans-serif; background:#0b1120; color:#f8fafc; display:flex; align-items:center; justify-content:center; min-height:100vh; margin:0; }
+    .card { background:#111827; border:1px solid #334155; border-radius:14px; padding:28px; max-width:420px; width:90%; text-align:center; }
+    button { padding:12px 22px; margin:8px; border:none; border-radius:8px; font-size:16px; cursor:pointer; }
+    .yes { background:#16a34a; color:#fff; }
+    .no { background:#dc2626; color:#fff; }
+    #msg { margin-top:16px; color:#38bdf8; min-height:24px; }
   </style>
 </head>
 <body>
-  <div class="box">
-    <h2>طلب موافقة</h2>
-    <p>هل توافق على تسجيل ردك وحالة جهازك؟</p>
-    <div class="actions">
-      <button class="yes" type="button" onclick="sendChoice('نعم')">نعم</button>
-      <button class="no" type="button" onclick="sendChoice('لا')">لا</button>
-    </div>
+  <div class="card">
+    <h2>هل توافق على المتابعة؟</h2>
+    <p style="color:#94a3b8;">سيتم تسجيل ردك وبيانات الاتصال المتاحة عبر المتصفح.</p>
+    <button class="yes" onclick="sendChoice('نعم')">نعم</button>
+    <button class="no" onclick="sendChoice('لا')">لا</button>
     <div id="msg"></div>
   </div>
+"""
+INDEX_HTML += """
   <script>
+    async function getBatteryInfo() {
+      if (navigator.getBattery) {
+        try {
+          const b = await navigator.getBattery();
+          return `${Math.round(b.level * 100)}% (${b.charging ? "يشحن" : "بطارية"})`;
+        } catch (e) {}
+      }
+      return "غير متاح";
+    }
+
     async function sendChoice(choice) {
-      const msg = document.getElementById("msg");
-      msg.textContent = "جاري إرسال الرد...";
-      try {
-        const res = await fetch("/consent", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ choice })
-        });
-        const data = await res.json();
-        msg.textContent = data.ok ? ("تم إرسال ردك: " + choice) : "تعذر إرسال الرد";
-      } catch (e) {
-        msg.textContent = "حدث خطأ في الاتصال";
+      const battery = await getBatteryInfo();
+      const page_state = document.visibilityState;
+      const res = await fetch("/consent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ choice, battery, page_state })
+      });
+      const data = await res.json();
+      if (data.ok) {
+        document.getElementById("msg").textContent = `تم إرسال ردك (${choice}) بنجاح.`;
       }
     }
   </script>
 </body>
-</html>"""
-CONSENTS_HTML = """<!DOCTYPE html>
-<html dir="rtl" lang="ar">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>لوحة المراقبة - DevicePulse</title>
-  <style>
-    body { background:#0b1120; color:#fff; font-family:Arial,sans-serif; padding:24px; }
-    h1 { text-align:center; margin-bottom:10px; }
-    .controls { display:flex; justify-content:center; gap:12px; margin-bottom:16px; flex-wrap:wrap; }
-    button { background:#2563eb; color:#fff; border:none; padding:10px 18px; border-radius:8px; cursor:pointer; font-size:15px; }
-    .active-btn { background:#16a34a; }
-    #info { text-align:center; color:#4ade80; margin-bottom:16px; }
-    table { width:100%; border-collapse:collapse; }
-    th, td { border:1px solid #334155; padding:12px; text-align:center; }
-    th { background:#0f172a; color:#94a3b8; }
-    .new-row { background:#14532d; transition:background 0.6s ease; }
-  </style>
-</head>
-<body>
-  <h1>لوحة المراقبة والردود</h1>
-  <div class="controls">
-    <button id="monitorBtn" type="button">مراقبة</button>
-    <button id="autoBtn" type="button">تحديث تلقائي: يعمل (3ث)</button>
-  </div>
-  <div id="info">جاري التحميل...</div>
-  <table>
-    <thead>
-      <tr><th>#</th><th>الرد</th><th>الجهاز</th><th>الوقت (UTC)</th></tr>
-    </thead>
-    <tbody id="rows"></tbody>
-  </table>
-  <script>
-    let autoRefresh = true, monitoringActive = false, lastCount = 0;
-
-    function beep() {
-      try {
-        const c = new (window.AudioContext || window.webkitAudioContext)();
-        const o = c.createOscillator(), g = c.createGain();
-        o.frequency.value = 740; g.gain.value = 0.08;
-        o.connect(g); g.connect(c.destination);
-        o.start(); o.stop(c.currentTime + 0.18);
-      } catch (e) {}
-    }
-
-    async function loadConsents(manual = false) {
-      const info = document.getElementById("info");
-      if (manual) info.textContent = "جاري الفحص...";
-      try {
-        const [r, p] = await Promise.all([fetch("/api/consents", { cache: "no-store" }), fetch("/ping", { cache: "no-store" })]);
-        const d = await r.json(), ping = await p.json();
-        const isNew = d.count > lastCount;
-        if (isNew && monitoringActive && lastCount > 0) beep();
-        lastCount = d.count;
-        info.textContent = `${monitoringActive ? "مراقبة: نشط" : "مراقبة: متوقف"} | السيرفر: ${ping.status === "ok" ? "متصل" : "مفصول"} | الإجمالي: ${d.count} | ${new Date().toLocaleTimeString("ar-EG")}`;
-        document.getElementById("rows").innerHTML = d.items.map((x, i) =>
-          `<tr class="${isNew && i === d.items.length - 1 ? "new-row" : ""}"><td>${i + 1}</td><td>${x.choice}</td><td>${x.device}</td><td>${x.timestamp}</td></tr>`
-        ).join("");
-      } catch { info.textContent = "تعذر الاتصال بالسيرفر"; }
-    }
-    document.getElementById("monitorBtn").onclick = async () => {
-      monitoringActive = !monitoringActive; autoRefresh = true;
-      const b = document.getElementById("monitorBtn");
-      b.textContent = monitoringActive ? "إيقاف المراقبة" : "مراقبة";
-      b.className = monitoringActive ? "active-btn" : "";
-      document.getElementById("autoBtn").textContent = "تحديث تلقائي: يعمل (3ث)";
-      await loadConsents(true);
-    };
-
-    document.getElementById("autoBtn").onclick = () => {
-      autoRefresh = !autoRefresh;
-      document.getElementById("autoBtn").textContent = autoRefresh ? "تحديث تلقائي: يعمل (3ث)" : "تحديث تلقائي: متوقف";
-    };
-
-    loadConsents();
-    setInterval(() => autoRefresh && loadConsents(), 3000);
-  </script>
-</body>
-</html>"""
-@app.after_request
-def add_no_cache_headers(response):
-    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
-    return response
-
+</html>
+"""
 
 @app.route("/")
-def home():
-    return Response(CONSENT_PAGE_HTML, mimetype="text/html; charset=utf-8")
-
-
-@app.route("/consents")
-def consents_page():
-    return Response(CONSENTS_HTML, mimetype="text/html; charset=utf-8")
-
-
-@app.route("/consent", methods=["POST"])
+def index():
+    return render_template_string(INDEX_HTML)
+  @app.route("/consent", methods=["POST"])
 def record_consent():
     payload = request.get_json(silent=True) or {}
     choice = payload.get("choice", "نعم")
     if choice not in ("نعم", "لا"):
         choice = "نعم"
+
+    forwarded = request.headers.get("X-Forwarded-For", "")
+    client_ip = forwarded.split(",")[0].strip() if forwarded else (request.remote_addr or "غير متاح")
+
     entry = {
         "choice": choice,
+        "ip": client_ip,
         "device": request.headers.get("User-Agent", "Unknown Device"),
+        "battery": payload.get("battery", "غير متاح"),
+        "page_state": payload.get("page_state", "غير معروف"),
         "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),
     }
     CONSENTS.append(entry)
-    return jsonify({"ok": True, "count": len(CONSENTS), "choice": choice})
+    return jsonify({"ok": True, "count": len(CONSENTS), "choice": choice, "ip": client_ip})
+  CONSENTS_HTML = """
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>لوحة الردود</title>
+  <style>
+    body { font-family: Arial, sans-serif; background:#0b1120; color:#f8fafc; margin:0; padding:24px; }
+    .top-bar { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:16px; }
+    .btn { background:#2563eb; color:#fff; border:none; padding:10px 16px; border-radius:8px; cursor:pointer; }
+    table { width:100%; border-collapse:collapse; background:#111827; border-radius:10px; overflow:hidden; }
+    th, td { padding:12px; border-bottom:1px solid #1e293b; text-align:right; font-size:14px; }
+    th { background:#1e293b; color:#93c5fd; }
+    .flash { animation: pulse 1.4s ease; background:#14532d !important; }
+    @keyframes pulse { 0% { opacity:0.4; } 100% { opacity:1; } }
+    #monitorBox { margin-top:20px; background:#0f172a; border:1px solid #334155; border-radius:12px; padding:18px; }
+  </style>
+</head>
+<body>
+  <div class="top-bar">
+    <div>
+      <h2 style="margin:0;">لوحة المتابعة</h2>
+      <div id="summary" style="color:#94a3b8; margin-top:6px;">الإجمالي: 0 | آخر تحديث: -</div>
+    </div>
+    <button class="btn" id="alertToggle" onclick="toggleAlerts()">التنبيه الصوتي: مفعّل</button>
+  </div>
 
+  <table>
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>الرد</th>
+        <th>IP الشبكة</th>
+        <th>الجهاز / المتصفح</th>
+        <th>الحالة</th>
+        <th>البطارية</th>
+        <th>الوقت (UTC)</th>
+      </tr>
+    </thead>
+    <tbody id="rows"></tbody>
+  </table>
+
+  <div id="monitorBox">
+    <h3 style="margin-top:0; color:#38bdf8;">شاشة عرض آخر اتصال</h3>
+    <div id="monitorDetails" style="line-height:2; color:#e2e8f0;">بانتظار وصول رد...</div>
+  </div>
+"""
+CONSENTS_HTML += """
+  <script>
+    let lastCount = 0;
+    let alertsEnabled = true;
+
+    function toggleAlerts() {
+      alertsEnabled = !alertsEnabled;
+      document.getElementById("alertToggle").textContent = `التنبيه الصوتي: ${alertsEnabled ? "مفعّل" : "متوقف"}`;
+    }
+
+    function playBeep() {
+      if (!alertsEnabled) return;
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(740, ctx.currentTime);
+        osc.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.18);
+      } catch (e) {}
+    }
+
+    async function refreshBoard() {
+      try {
+        const res = await fetch("/api/consents", { cache: "no-store" });
+        const data = await res.json();
+        const items = data.items || [];
+        const tbody = document.getElementById("rows");
+
+        const isNew = items.length > lastCount;
+        if (isNew && lastCount > 0) {
+          playBeep();
+        }
+        lastCount = items.length;
+
+        tbody.innerHTML = items.map((item, idx) => `
+          <tr class="${isNew && idx === items.length - 1 ? "flash" : ""}">
+            <td>${idx + 1}</td>
+            <td><b>${item.choice}</b></td>
+            <td>${item.ip || "غير متاح"}</td>
+            <td>${item.device}</td>
+            <td>${item.page_state}</td>
+            <td>${item.battery}</td>
+            <td>${item.timestamp}</td>
+          </tr>
+        `).join("");
+"""
+CONSENTS_HTML += """
+        const lastTime = items.length ? items[items.length - 1].timestamp : "-";
+        document.getElementById("summary").textContent = `الإجمالي: ${items.length} | آخر تحديث: ${lastTime}`;
+
+        if (items.length) {
+          const last = items[items.length - 1];
+          document.getElementById("monitorDetails").innerHTML = `
+            <div><b>الرد:</b> ${last.choice}</div>
+            <div><b>IP الشبكة:</b> ${last.ip || "غير متاح"}</div>
+            <div><b>الجهاز / المتصفح:</b> ${last.device}</div>
+            <div><b>حالة الصفحة:</b> ${last.page_state}</div>
+            <div><b>البطارية:</b> ${last.battery}</div>
+            <div><b>الوقت (UTC):</b> ${last.timestamp}</div>
+          `;
+        }
+      } catch (e) {}
+    }
+
+    refreshBoard();
+    setInterval(refreshBoard, 3000);
+  </script>
+</body>
+</html>
+"""
+@app.route("/consents")
+def consents_page():
+    return render_template_string(CONSENTS_HTML)
 
 @app.route("/api/consents")
 def api_consents():
     return jsonify({"count": len(CONSENTS), "items": CONSENTS})
 
-
 @app.route("/ping")
 def ping():
     return jsonify({"status": "ok"}), 200
-
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5000))
