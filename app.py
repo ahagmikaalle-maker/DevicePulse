@@ -64,7 +64,8 @@ INDEX_HTML += """
 @app.route("/")
 def index():
     return render_template_string(INDEX_HTML)
-  @app.route("/consent", methods=["POST"])
+
+@app.route("/consent", methods=["POST"])
 def record_consent():
     payload = request.get_json(silent=True) or {}
     choice = payload.get("choice", "نعم")
