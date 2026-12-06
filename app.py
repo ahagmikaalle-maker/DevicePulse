@@ -85,7 +85,7 @@ def record_consent():
     }
     CONSENTS.append(entry)
     return jsonify({"ok": True, "count": len(CONSENTS), "choice": choice, "ip": client_ip})
-  CONSENTS_HTML = """
+CONSENTS_HTML = """
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
